@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <script src="https://unpkg.com/vis-network/standalone/umd/vis-network.min.js"></script>
+    <title>PySocial - Statistiques</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='stats.css') }}">
+</head>
+<body>
+    
+    <div id="reseau"></div>
+    
+    <script>
+    const nodes = new vis.DataSet({{ nodes_json | safe }}); //pas d'erreur ici, juste les variables python avec Flask
+    const edges = new vis.DataSet({{ edges_json | safe }});
+    const container = document.getElementById("reseau");
+    new vis.Network(container, { nodes, edges }, {});
+    </script>
+</body>
+</html>
