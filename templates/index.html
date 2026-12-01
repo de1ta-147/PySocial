@@ -2,7 +2,8 @@
 <html lang="fr">
 <head>
     <meta charset="UTF-8">
-    <title>Réseau Social</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>PySocial</title>
     <link rel="icon" href="{{ url_for('static', filename='favicon.ico') }}" type="image/x-icon">
     <link rel="stylesheet" href="{{ url_for('static', filename='index.css') }}">
 </head>
@@ -11,13 +12,18 @@
 <div class="parent">
     <div class="div1">
     
-    {% if username == "admin" %}
-        <a href="{{ url_for('stats') }}">Panneau d’administration</a>
+    {% if user_id == "admin" %}
+        <a href="{{ url_for('statistiques') }}">Panneau d’administration</a>
     {% endif %}
 
     {% if username %}
         <p>Connecté en tant que : <strong>{{ username }}</strong></p>
-        <a href="{{ url_for('logout') }}">Se déconnecter</a>
+        <details class="profile-menu">
+            <summary class="profile-trigger">Profil</summary>
+            <div class="profile-dropdown">
+                <a href="{{ url_for('logout') }}">Se déconnecter</a>
+            </div>
+        </details>
     {% else %}
         <p>
             <a href="{{ url_for('login') }}">Se connecter</a> |
@@ -43,10 +49,6 @@
 
     <div class="div3">
     <b> Publications </b>
-    </div>
-
-    <div class="div4">
-    <b> Discussion </b>
     </div>
 </div>
 
