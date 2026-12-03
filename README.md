@@ -14,5 +14,6 @@ Commandes utiles:
   
 ---
 
-Vous pouvez réutiliser ce projet a titre non-commercial
+Vous pouvez réutiliser ce projet a titre non-commercial.
+
 /!\ Ce projet peut contenir des erreurs ou failles
