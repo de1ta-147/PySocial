@@ -12,10 +12,23 @@
     <div id="reseau"></div>
     
     <script>
-    const nodes = new vis.DataSet({{ nodes_json | safe }}); //pas d'erreur ici, juste les variables python avec Flask
-    const edges = new vis.DataSet({{ edges_json | safe }});
-    const container = document.getElementById("reseau");
-    new vis.Network(container, { nodes, edges }, {});
+    const noeuds = new vis.DataSet({{ noeuds_json | safe }});
+    const liens = new vis.DataSet({{ liens_json | safe }});
+    const conteneur = document.getElementById("reseau");
+    const options = {
+        nodes: {
+            color: {
+                background: "#252526",
+                border: "#3c3c3c",
+                highlight: { background: "#333333", border: "#007acc" }
+            },
+            font: { color: "#cccccc" }
+        },
+        edges: {
+            color: { color: "#64748b", highlight: "#75beff", hover: "#75beff" }
+        }
+    };
+    new vis.Network(conteneur, { nodes: noeuds, edges: liens }, options);
     </script>
 </body>
 </html>
