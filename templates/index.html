@@ -48,7 +48,25 @@
     </div>
 
     <div class="div3">
-    <b> Publications </b>
+        <div class="coteacote">
+            <b> Publications </b>
+            <a href="{{ url_for('publier') }}">Publier</a>
+        </div>
+        {% if publications %}
+        <ul class="publications">
+        {% for nom_auteur, date_publication, message in publications %}
+            <li class="publication">
+                <div class="publication-entete">
+                    <strong class="publication-auteur">{{ nom_auteur }}</strong>
+                    <time class="publication-date" datetime="{{ date_publication }}">{{ date_publication }}</time>
+                </div>
+                <p class="publication-message">{{ message }}</p>
+            </li>
+        {% endfor %}
+        </ul>
+    {% else %}
+        <p>Aucune publication pour le moment.</p>
+    {% endif %}
     </div>
 </div>
 
