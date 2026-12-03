@@ -32,4 +32,3 @@ button:focus-visible, a:focus-visible { outline: 1px solid #75beff; outline-offs
 body > p { width: min(100%, 560px); }
 body > p a { color: var(--link); }
 @media (max-width: 520px) { body { justify-content: center; padding: 20px 12px; } .div1, form { padding: 16px; } }
-
