@@ -1,0 +1,93 @@
+:root {
+    color-scheme: dark;
+    --bg: #1e1e1e;
+    --panel: #252526;
+    --border: #3c3c3c;
+    --text: #cccccc;
+    --muted: #9d9d9d;
+    --accent: #007acc;
+    --link: #75beff;
+    --hover: #168ad2;
+    --error: #f48771;
+}
+
+* { box-sizing: border-box; }
+
+body {
+    display: grid;
+    min-height: 100vh;
+    place-items: center;
+    margin: 0;
+    padding: 24px;
+    color: var(--text);
+    background: var(--bg);
+    font: 14px "Segoe UI", Arial, sans-serif;
+}
+
+.creation-publication {
+    width: min(100%, 680px);
+    padding: 24px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+}
+
+h1 {
+    margin: 0 0 20px;
+    font-size: 20px;
+    font-weight: 500;
+}
+
+form {
+    display: grid;
+    gap: 10px;
+}
+
+label { color: var(--muted); }
+
+textarea {
+    width: 100%;
+    min-height: 200px;
+    padding: 12px;
+    resize: vertical;
+    color: var(--text);
+    background: var(--bg);
+    border: 1px solid var(--border);
+    font: inherit;
+    line-height: 1.5;
+}
+
+textarea:focus-visible, button:focus-visible, a:focus-visible {
+    outline: 1px solid var(--link);
+    outline-offset: 2px;
+}
+
+button {
+    justify-self: start;
+    padding: 9px 16px;
+    color: white;
+    background: var(--accent);
+    border: 0;
+    font: inherit;
+    cursor: pointer;
+}
+
+button:hover { background: var(--hover); }
+
+.message-erreur {
+    margin: 0 0 16px;
+    color: var(--error);
+}
+
+.retour-accueil {
+    display: inline-block;
+    margin-top: 20px;
+    color: var(--link);
+    text-decoration: none;
+}
+
+.retour-accueil:hover { text-decoration: underline; }
+
+@media (max-width: 520px) {
+    body { padding: 12px; }
+    .creation-publication { padding: 18px; }
+}
