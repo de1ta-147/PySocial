@@ -12,34 +12,34 @@
 <div class="parent">
     <div class="div1">
     
-    {% if user_id == "admin" %}
-        <a href="{{ url_for('statistiques') }}">Panneau d’administration</a>
+    {% if identifiant_utilisateur == "admin" %}
+        <a href="{{ url_for('afficher_statistiques') }}">Panneau d’administration</a>
     {% endif %}
 
-    {% if username %}
-        <p>Connecté en tant que : <strong>{{ username }}</strong></p>
+    {% if nom_utilisateur %}
+        <p>Connecté en tant que : <strong>{{ nom_utilisateur }}</strong></p>
         <details class="profile-menu">
             <summary class="profile-trigger">Profil</summary>
             <div class="profile-dropdown">
-                <a href="{{ url_for('logout') }}">Se déconnecter</a>
+                <a href="{{ url_for('deconnexion') }}">Se déconnecter</a>
             </div>
         </details>
     {% else %}
         <p>
-            <a href="{{ url_for('login') }}">Se connecter</a> |
-            <a href="{{ url_for('register') }}">S'inscrire</a>
+            <a href="{{ url_for('connexion') }}">Se connecter</a> |
+            <a href="{{ url_for('inscription') }}">S'inscrire</a>
         </p>
     {% endif %}
     </div>
     <div class="div2">
     <b> Liste d'amis </b>
-    {% if username %}
-        <p><a href="{{ url_for('friends_page') }}">Gérer mes amis</a></p>
+    {% if nom_utilisateur %}
+        <p><a href="{{ url_for('page_amis') }}">Gérer mes amis</a></p>
     {% endif %}
-    {% if friends %}
+    {% if amis %}
         <ul>
-        {% for friend in friends %}
-            <li>{{ friend }}</li>
+        {% for nom_ami in amis %}
+            <li>{{ nom_ami }}</li>
         {% endfor %}
         </ul>
     {% else %}
