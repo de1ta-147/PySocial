@@ -1,5 +1,3 @@
-- Users graph
-- Friends page
-- Refaire CSS
+- Page de stats
 - Voir ensemble pour DB publications
 - Système de publications
