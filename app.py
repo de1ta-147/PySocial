@@ -7,25 +7,27 @@ from werkzeug.security import check_password_hash, generate_password_hash
 
 app = Flask(__name__)
 app.secret_key = "j8t-dqu1Vr[b_L5-"
-BASE_DIR = os.path.dirname(os.path.abspath(__file__))
-DATABASE_PATH = os.path.join(BASE_DIR, "database.db")
+REPERTOIRE_BASE = os.path.dirname(os.path.abspath(__file__))
+CHEMIN_BDD = os.path.join(REPERTOIRE_BASE, "database.db")
 
-def get_db_connection():
-    conn = sqlite3.connect(DATABASE_PATH)
-    conn.execute("PRAGMA foreign_keys = ON")
-    return conn
 
-def init_db():
-    conn = get_db_connection()
-    cursor = conn.cursor()
-    cursor.execute("""
+# gestion de la base de données
+def obtenir_connexion_bdd():
+    connexion_bdd = sqlite3.connect(CHEMIN_BDD)
+    connexion_bdd.execute("PRAGMA foreign_keys = ON")
+    return connexion_bdd
+
+def initialiser_bdd():
+    connexion_bdd = obtenir_connexion_bdd()
+    curseur = connexion_bdd.cursor()
+    curseur.execute("""
         CREATE TABLE IF NOT EXISTS users (
             id TEXT PRIMARY KEY NOT NULL,
             username TEXT NOT NULL,
             mdp TEXT NOT NULL
         )
     """)
-    cursor.execute("""
+    curseur.execute("""
         CREATE TABLE IF NOT EXISTS friends (
             user_id TEXT NOT NULL,
             friend_id TEXT NOT NULL,
@@ -35,59 +37,63 @@ def init_db():
             CHECK (user_id <> friend_id)
         )
     """)
-    conn.commit()
-    conn.close()
+    connexion_bdd.commit()
+    connexion_bdd.close()
 
+# connexion + accueil
 @app.context_processor
-def inject_user_context():
+def injecter_contexte_utilisateur():
     return {
-        "username": session.get("username"),
-        "user_id": session.get("id"),
+        "nom_utilisateur": session.get("username"),
+        "identifiant_utilisateur": session.get("id"),
     }
 
 @app.route("/")
-def index():
-    user_id = session.get("id")
-    friends = []
-    if user_id:
-        conn = get_db_connection()
-        friends = [
-            row[0] for row in conn.execute(
-                "SELECT friend_id FROM friends WHERE user_id = ?", (user_id,)
+def accueil():
+    identifiant_utilisateur = session.get("id")
+    amis = []
+    if identifiant_utilisateur:
+        connexion_bdd = obtenir_connexion_bdd()
+        amis = [
+            ligne[0] for ligne in connexion_bdd.execute(
+                "SELECT friend_id FROM friends WHERE user_id = ?", (identifiant_utilisateur,)
             )
         ]
-        conn.close()
-    return render_template("index.html", friends=friends)
+        connexion_bdd.close()
+    return render_template("index.html", amis=amis)
 
 # stats
 @app.route("/stats")
-def statistiques():
-    G = graph.creer_graphe()
+def afficher_statistiques():
+    graphe_amitie = graph.creer_graphe_amitie()
 
-    nodes = [{"id": n, "label": n} for n in G.nodes()]
-    edges = []
-    vu = set()
+    noeuds = [{"id": identifiant, "label": identifiant} for identifiant in graphe_amitie.nodes()]
+    liens = []
+    paires_traitees = set()
 
-    for u, v in G.edges():
-        paire = tuple(sorted((u, v)))
-        if paire in vu:
+    for origine, destination in graphe_amitie.edges():
+        paire_aretes = tuple(sorted((origine, destination)))
+        if paire_aretes in paires_traitees:
             continue
-        vu.add(paire)
+        paires_traitees.add(paire_aretes)
 
-        reciproque = G.has_edge(u, v) and G.has_edge(v, u)
+        relation_reciproque = (
+            graphe_amitie.has_edge(origine, destination)
+            and graphe_amitie.has_edge(destination, origine)
+        )
 
-        if reciproque:
-            edges.append({
-                "from": u,
-                "to": v,
+        if relation_reciproque:
+            liens.append({
+                "from": origine,
+                "to": destination,
                 "arrows": "to, from",
                 "dashes": False,
                 "color": {"color": "#16a34a", "highlight": "#16a34a"},
             })
         else:
-            edges.append({
-                "from": u,
-                "to": v,
+            liens.append({
+                "from": origine,
+                "to": destination,
                 "arrows": "to",
                 "dashes": True,
                 "color": {"color": "#64748b", "highlight": "#64748b"},
@@ -95,104 +101,115 @@ def statistiques():
     
     return render_template(
         "stats.html",
-        nodes_json=json.dumps(nodes),
-        edges_json=json.dumps(edges),
+        noeuds_json=json.dumps(noeuds),
+        liens_json=json.dumps(liens),
     )
 
 # amis
 @app.route("/friends")
-def friends_page():
-    user_id = session.get("id")
-    if not user_id:
-        return redirect(url_for("login"))
-    return render_template("friends.html", friends=get_friends(user_id))
+def page_amis():
+    identifiant_utilisateur = session.get("id")
+    if not identifiant_utilisateur:
+        return redirect(url_for("connexion"))
+    return render_template(
+        "friends.html",
+        amis=obtenir_amis(identifiant_utilisateur),
+    )
 
-def get_friends(user_id):
-    conn = get_db_connection()
-    friends = conn.execute("""
+def obtenir_amis(identifiant_utilisateur):
+    connexion_bdd = obtenir_connexion_bdd()
+    amis = connexion_bdd.execute("""
         SELECT users.id, users.username
         FROM friends
         JOIN users ON users.id = friends.friend_id
         WHERE friends.user_id = ?
         ORDER BY users.username
-    """, (user_id,)).fetchall()
-    conn.close()
-    return friends
+    """, (identifiant_utilisateur,)).fetchall()
+    connexion_bdd.close()
+    return amis
 
 @app.route("/add-friend", methods=["POST"])
 def ajouter_ami():
-    user_id = session.get("id")
-    if not user_id:
-        return redirect(url_for("login"))
+    identifiant_utilisateur = session.get("id")
+    if not identifiant_utilisateur:
+        return redirect(url_for("connexion"))
 
-    friend_id = request.form.get("friend_id", "").strip()
-    error = None
-    if not friend_id:
-        error = "Saisis l'identifiant de la personne à ajouter."
-    elif friend_id == user_id:
-        error = "Tu ne peux pas t'ajouter toi-même."
+    identifiant_ami = request.form.get("friend_id", "").strip()
+    erreur = None
+    if not identifiant_ami:
+        erreur = "Saisis l'identifiant de la personne à ajouter."
+    elif identifiant_ami == identifiant_utilisateur:
+        erreur = "Tu ne peux pas t'ajouter toi-même."
     else:
-        conn = get_db_connection()
-        if not conn.execute("SELECT 1 FROM users WHERE id = ?", (friend_id,)).fetchone():
-            error = "Aucun compte ne correspond à cet identifiant."
-        elif conn.execute(
-            "SELECT 1 FROM friends WHERE user_id = ? AND friend_id = ?",
-            (user_id, friend_id),
+        connexion_bdd = obtenir_connexion_bdd()
+        if not connexion_bdd.execute(
+            "SELECT 1 FROM users WHERE id = ?", (identifiant_ami,)
         ).fetchone():
-            error = "Cette personne est déjà dans ta liste d'amis."
+            erreur = "Aucun compte ne correspond à cet identifiant."
+        elif connexion_bdd.execute(
+            "SELECT 1 FROM friends WHERE user_id = ? AND friend_id = ?",
+            (identifiant_utilisateur, identifiant_ami),
+        ).fetchone():
+            erreur = "Cette personne est déjà dans ta liste d'amis."
         else:
-            conn.execute(
+            connexion_bdd.execute(
                 "INSERT INTO friends (user_id, friend_id) VALUES (?, ?)",
-                (user_id, friend_id),
+                (identifiant_utilisateur, identifiant_ami),
             )
-            conn.commit()
-            conn.close()
-            return redirect(url_for("friends_page"))
-        conn.close()
+            connexion_bdd.commit()
+            connexion_bdd.close()
+            return redirect(url_for("page_amis"))
+        connexion_bdd.close()
 
-    return render_template("friends.html", friends=get_friends(user_id), error=error)
+    return render_template(
+        "friends.html",
+        amis=obtenir_amis(identifiant_utilisateur),
+        erreur=erreur,
+    )
 # session
 @app.route("/register", methods=["GET", "POST"])
-def register():
+def inscription():
     if request.method == "POST":
-        user_id = request.form["id"]
-        username = request.form["username"]
-        password = generate_password_hash(request.form["mdp"])
-        conn = get_db_connection()
-        if conn.execute("SELECT 1 FROM users WHERE id = ?", (user_id,)).fetchone():
-            conn.close()
+        identifiant_utilisateur = request.form["id"]
+        nom_utilisateur = request.form["username"]
+        mot_de_passe_chiffre = generate_password_hash(request.form["mdp"])
+        connexion_bdd = obtenir_connexion_bdd()
+        if connexion_bdd.execute(
+            "SELECT 1 FROM users WHERE id = ?", (identifiant_utilisateur,)
+        ).fetchone():
+            connexion_bdd.close()
             return "Ce nom d'utilisateur existe déjà !"
-        conn.execute(
+        connexion_bdd.execute(
             "INSERT INTO users (id, username, mdp) VALUES (?, ?, ?)",
-            (user_id, username, password),
+            (identifiant_utilisateur, nom_utilisateur, mot_de_passe_chiffre),
         )
-        conn.commit()
-        conn.close()
-        return redirect(url_for("login"))
+        connexion_bdd.commit()
+        connexion_bdd.close()
+        return redirect(url_for("connexion"))
     return render_template("register.html")
 
 @app.route("/login", methods=["GET", "POST"])
-def login():
+def connexion():
     if request.method == "POST":
-        user_id = request.form["id"]
-        conn = get_db_connection()
-        user = conn.execute(
+        identifiant_utilisateur = request.form["id"]
+        connexion_bdd = obtenir_connexion_bdd()
+        utilisateur = connexion_bdd.execute(
             "SELECT mdp, username FROM users WHERE id = ?",
-            (user_id,),
+            (identifiant_utilisateur,),
         ).fetchone()
-        conn.close()
-        if user and check_password_hash(user[0], request.form["mdp"]):
-            session["id"] = user_id
-            session["username"] = user[1]
-            return redirect(url_for("index"))
+        connexion_bdd.close()
+        if utilisateur and check_password_hash(utilisateur[0], request.form["mdp"]):
+            session["id"] = identifiant_utilisateur
+            session["username"] = utilisateur[1]
+            return redirect(url_for("accueil"))
         return "Identifiant ou mot de passe incorrect."
     return render_template("login.html")
 
 @app.route("/logout")
-def logout():
+def deconnexion():
     session.clear()
-    return redirect(url_for("index"))
+    return redirect(url_for("accueil"))
 
 if __name__ == "__main__":
-    init_db()
+    initialiser_bdd()
     app.run(host="0.0.0.0", port=5000, debug=True)
