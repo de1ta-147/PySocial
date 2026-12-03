@@ -1,9 +1,13 @@
+import datetime
+import json
 import os
 import sqlite3
-import graph
-import json
+from contextlib import closing
+
 from flask import Flask, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
+
+import graph
 
 app = Flask(__name__)
 app.secret_key = "j8t-dqu1Vr[b_L5-"
@@ -37,6 +41,15 @@ def initialiser_bdd():
             CHECK (user_id <> friend_id)
         )
     """)
+    curseur.execute("""
+        CREATE TABLE IF NOT EXISTS publications (
+            publication_id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL,
+            message TEXT NOT NULL,
+            date TEXT NOT NULL,
+            FOREIGN KEY (user_id) REFERENCES users (id)
+        )
+    """)
     connexion_bdd.commit()
     connexion_bdd.close()
 
@@ -60,7 +73,14 @@ def accueil():
             )
         ]
         connexion_bdd.close()
-    return render_template("index.html", amis=amis)
+
+    publications = obtenir_publications()
+        
+    return render_template(
+        "index.html", 
+        amis=amis, 
+        publications=publications
+    )
 
 # stats
 @app.route("/stats")
@@ -135,37 +155,89 @@ def ajouter_ami():
         return redirect(url_for("connexion"))
 
     identifiant_ami = request.form.get("friend_id", "").strip()
-    erreur = None
     if not identifiant_ami:
         erreur = "Saisis l'identifiant de la personne à ajouter."
     elif identifiant_ami == identifiant_utilisateur:
         erreur = "Tu ne peux pas t'ajouter toi-même."
     else:
-        connexion_bdd = obtenir_connexion_bdd()
-        if not connexion_bdd.execute(
-            "SELECT 1 FROM users WHERE id = ?", (identifiant_ami,)
-        ).fetchone():
-            erreur = "Aucun compte ne correspond à cet identifiant."
-        elif connexion_bdd.execute(
-            "SELECT 1 FROM friends WHERE user_id = ? AND friend_id = ?",
-            (identifiant_utilisateur, identifiant_ami),
-        ).fetchone():
-            erreur = "Cette personne est déjà dans ta liste d'amis."
-        else:
-            connexion_bdd.execute(
-                "INSERT INTO friends (user_id, friend_id) VALUES (?, ?)",
+        with closing(obtenir_connexion_bdd()) as connexion_bdd:
+            if not connexion_bdd.execute(
+                "SELECT 1 FROM users WHERE id = ?", (identifiant_ami,)
+            ).fetchone():
+                erreur = "Aucun compte ne correspond à cet identifiant."
+            elif connexion_bdd.execute(
+                "SELECT 1 FROM friends WHERE user_id = ? AND friend_id = ?",
                 (identifiant_utilisateur, identifiant_ami),
-            )
-            connexion_bdd.commit()
-            connexion_bdd.close()
-            return redirect(url_for("page_amis"))
-        connexion_bdd.close()
+            ).fetchone():
+                erreur = "Cette personne est déjà dans ta liste d'amis."
+            else:
+                connexion_bdd.execute(
+                    "INSERT INTO friends (user_id, friend_id) VALUES (?, ?)",
+                    (identifiant_utilisateur, identifiant_ami),
+                )
+                connexion_bdd.commit()
+                return redirect(url_for("page_amis"))
 
     return render_template(
         "friends.html",
         amis=obtenir_amis(identifiant_utilisateur),
         erreur=erreur,
     )
+
+# publications
+def enregistrer_publication(identifiant_utilisateur, message):
+    date_publication = datetime.date.today().isoformat()
+    with closing(obtenir_connexion_bdd()) as connexion_bdd:
+        connexion_bdd.execute(
+            "INSERT INTO publications (user_id, message, date) VALUES (?, ?, ?)",
+            (identifiant_utilisateur, message, date_publication),
+        )
+        connexion_bdd.commit()
+
+def obtenir_publications():
+    with closing(obtenir_connexion_bdd()) as connexion_bdd:
+        return connexion_bdd.execute(
+            """
+            SELECT users.username, publications.date, publications.message
+            FROM publications
+            JOIN users ON users.id = publications.user_id
+            ORDER BY publications.date DESC, publications.publication_id DESC
+            """
+        ).fetchall()
+
+@app.route("/publier")
+def publier():
+    if not session.get("id"):
+        return redirect(url_for("connexion"))
+    return render_template("post.html")
+
+@app.route("/poster", methods=["POST"])
+def poster():
+    identifiant_utilisateur = session.get("id")
+    if not identifiant_utilisateur:
+        return redirect(url_for("connexion"))
+
+    message = request.form.get("message", "").strip()
+    if not message:
+        erreur = "Le message ne peut pas être vide."
+        return render_template("post.html", erreur=erreur)
+
+    enregistrer_publication(identifiant_utilisateur, message)
+    return redirect(url_for("accueil"))
+
+@app.route("/posts")
+def voir_publications():
+    identifiant_utilisateur = session.get("id")
+    if not identifiant_utilisateur:
+        return redirect(url_for("connexion"))
+
+    publications = obtenir_publications()
+    return render_template(
+        "index.html",
+        amis=obtenir_amis(identifiant_utilisateur),
+        publications=publications,
+    )
+
 # session
 @app.route("/register", methods=["GET", "POST"])
 def inscription():
