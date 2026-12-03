@@ -1,3 +1,4 @@
 - Page de stats
 - Voir ensemble pour DB publications
 - Système de publications
+- Retirer amis
