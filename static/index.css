@@ -67,7 +67,15 @@ a:focus-visible, summary:focus-visible { outline: 1px solid var(--link); outline
 .div2 li { padding: 8px 10px; border-left: 2px solid transparent; }
 .div2 li::before { margin-right: 8px; color: #89d185; content: "●"; font-size: 9px; }
 .div2 li:hover { background: var(--hover); border-color: var(--accent); }
-.div3::after { display: block; min-height: 100px; padding: 16px; content: "Les nouvelles de votre réseau apparaîtront ici."; color: var(--muted); border: 1px solid var(--border); }
+.publications { display: grid; max-width: 500px; gap: 12px; list-style: none; }
+.publication { padding: 16px; background: var(--panel); border: 1px solid var(--border); }
+.publication-entete { display: flex; align-items: baseline; gap: 8px; margin-bottom: 8px; }
+.publication-auteur { color: var(--accent); font-weight: 600; }
+.publication-date { color: var(--muted); font-size: 12px; font-weight: 300; }
+.publication-message { line-height: 1.55; overflow-wrap: anywhere; white-space: pre-wrap; }
+.coteacote {margin-bottom: 10px}
+.coteacote a { background-color: var(--panel); color: var(--text); text-decoration: none; padding: 5px 8px;  }
+.coteacote a:hover { text-decoration: none; background-color: var(--hover); }
 
 @media (max-width: 700px) {
     .parent { grid-template: 48px auto minmax(300px, 1fr) / 1fr; grid-template-areas: "header" "friends" "feed"; }
