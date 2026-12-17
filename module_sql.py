@@ -44,48 +44,10 @@ def initialiser_bdd():
     connexion_bdd.commit()
     connexion_bdd.close()
 
-def recuperer_relations_amitie():
-    """Récupère les relations d'amitié depuis la table friends."""
-    relations_amitie = []
-    connexion_bdd = sqlite3.connect(CHEMIN_BDD)
-    curseur = connexion_bdd.cursor()
-    curseur.execute("SELECT user_id, friend_id FROM friends")
-    relations_amitie.extend(curseur.fetchall())
-    connexion_bdd.close()
-    return relations_amitie
-
 def obtenir_connexion_bdd():
     connexion_bdd = sqlite3.connect(CHEMIN_BDD)
     connexion_bdd.execute("PRAGMA foreign_keys = ON")
     return connexion_bdd
-
-def recuperer_nb_user():
-    connexion = obtenir_connexion_bdd()
-    curseur = connexion.cursor()
-    nb_user = curseur.execute("""
-        SELECT COUNT(*) FROM users
-    """).fetchone()
-    connexion.close()
-    return nb_user
-
-def recuperer_nb_publication():
-    connexion = obtenir_connexion_bdd()
-    curseur = connexion.cursor()
-    nb_publication = curseur.execute("""
-        SELECT COUNT(*) FROM publication
-    """).fetchone()
-    connexion.close()
-    return nb_publication
-
-def recuperer_nb_amitie(user):
-    connexion = obtenir_connexion_bdd()
-    curseur = connexion.cursor()
-    nb_amitie = curseur.execute("""
-        SELECT COUNT(*) FROM friends
-        WHERE user_id=?
-    """, (user,)).fetchone()
-    connexion.close()
-    return nb_amitie
 
 def obtenir_amis(identifiant_utilisateur):
     connexion_bdd = obtenir_connexion_bdd()
@@ -99,13 +61,28 @@ def obtenir_amis(identifiant_utilisateur):
     connexion_bdd.close()
     return amis
 
+def recuperer_relations_amitie():
+    with closing(obtenir_connexion_bdd()) as connexion_bdd:
+        return connexion_bdd.execute(
+            "SELECT user_id, friend_id FROM friends"
+        ).fetchall()
+
+def recuperer_identifiants_utilisateurs():
+    with closing(obtenir_connexion_bdd()) as connexion_bdd:
+        return [
+            identifiant
+            for (identifiant,) in connexion_bdd.execute(
+                "SELECT id FROM users"
+            ).fetchall()
+        ]
+
 # publications
 def enregistrer_publication(identifiant_utilisateur, message):
-    date_publication = datetime.date.today().isoformat()
+    date_heure_publication = datetime.date.today().isoformat() + ", " + datetime.datetime.now().strftime("%H:%M:%S")
     with closing(obtenir_connexion_bdd()) as connexion_bdd:
         connexion_bdd.execute(
             "INSERT INTO publications (user_id, message, date) VALUES (?, ?, ?)",
-            (identifiant_utilisateur, message, date_publication),
+            (identifiant_utilisateur, message, date_heure_publication),
         )
         connexion_bdd.commit()
 
