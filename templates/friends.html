@@ -29,6 +29,7 @@
     <label for="friend_id">Identifiant de la personne à ajouter</label>
     <input type="text" id="friend_id" name="friend_id" required>
     <button type="submit">Ajouter</button>
+    <button type="submit" formaction="{{ url_for('retirer_ami') }}">Supprimer</button>
   </form>
 
   <p><a href="{{ url_for('accueil') }}">Retour à l'accueil</a></p>
