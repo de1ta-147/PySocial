@@ -10,11 +10,40 @@
 <body>
     
     <div id="reseau"></div>
+    <p id="identifiant-selectionne" aria-live="polite">
+        Clique sur un utilisateur pour afficher ses statistiques.
+    </p>
+    <dl id="statistiques-utilisateur" hidden>
+        <dt>Relations uniques (total)</dt>
+        <dd data-stat="relations_totales"></dd>
+        <dt>Relations réciproques</dt>
+        <dd data-stat="amis_reciproques"></dd>
+        <dt>Relations non réciproques</dt>
+        <dd data-stat="relations_non_reciproques"></dd>
+        <dt>Relations sortantes</dt>
+        <dd data-stat="relations_sortantes"></dd>
+        <dt>Relations entrantes</dt>
+        <dd data-stat="relations_entrantes"></dd>
+        <dt>Publications</dt>
+        <dd data-stat="publications"></dd>
+    </dl>
+    <!-- on affiche aussi la liste des amis de l'utilisateur, juste a droite -->
     
+    <div id="liste-amis">
+        <h2>Liste d'amis</h2>
+        <ul id="liste-amis-elements">
+        {% for identifiant_ami, nom_ami in amis %}
+            <li data-ami-id="{{ identifiant_ami }}">{{ nom_ami }} ({{ identifiant_ami }})</li>
+        {% endfor %}
+        </ul>
+        <p id="liste-amis-vide" {% if amis %}hidden{% endif %}>Aucun ami pour le moment.</p>
+    </div>
+
     <script>
-    const noeuds = new vis.DataSet({{ noeuds_json | safe }});
-    const liens = new vis.DataSet({{ liens_json | safe }});
-    const conteneur = document.getElementById("reseau");
+    const identifiantSelectionne = document.getElementById("identifiant-selectionne");
+    const statistiquesUtilisateur = document.getElementById("statistiques-utilisateur");
+    const listeAmis = document.getElementById("liste-amis-elements");
+    const listeAmisVide = document.getElementById("liste-amis-vide");
     const options = {
         nodes: {
             color: {background: "#252526", border: "#3c3c3c", highlight: { background: "#333333", border: "#007acc" }},
@@ -24,7 +53,54 @@
             color: { color: "#64748b", highlight: "#75beff", hover: "#75beff" }
         }
     };
-    new vis.Network(conteneur, { nodes: noeuds, edges: liens }, options);
+    const reseau = new vis.Network(document.getElementById("reseau"), {
+        nodes: new vis.DataSet({{ noeuds | tojson }}),
+        edges: new vis.DataSet({{ liens | tojson }})
+    }, options);
+
+    reseau.on("click", ({ nodes }) => {
+        if (!nodes.length) return;
+        const identifiant = nodes[0];
+        identifiantSelectionne.dataset.identifiant = identifiant;
+        identifiantSelectionne.textContent = `Chargement des statistiques pour ${identifiant}...`;
+        statistiquesUtilisateur.hidden = true;
+
+        Promise.all([
+            fetch(`/api/stats/${encodeURIComponent(identifiant)}`),
+            fetch(`/api/stats/amis/${encodeURIComponent(identifiant)}`)
+        ])
+            .then(async ([reponseStats, reponseAmis]) => {
+                if (!reponseStats.ok) throw new Error(`Erreur HTTP ${reponseStats.status}`);
+                if (!reponseAmis.ok) throw new Error(`Erreur HTTP ${reponseAmis.status}`);
+                return {
+                    stats: await reponseStats.json(),
+                    donneesAmis: await reponseAmis.json()
+                };
+            })
+            .then(({ stats, donneesAmis }) => {
+                if (identifiantSelectionne.dataset.identifiant !== identifiant) return;
+                identifiantSelectionne.textContent = `${stats.nom} (identifiant : ${stats.identifiant})`;
+                document.querySelectorAll("[data-stat]").forEach(element => {
+                    element.textContent = stats[element.dataset.stat];
+                });
+                statistiquesUtilisateur.hidden = false;
+
+                listeAmis.replaceChildren();
+                donneesAmis.amis.forEach(ami => {
+                    const element = document.createElement("li");
+                    element.textContent = `${ami.nom} (${ami.id})`;
+                    listeAmis.appendChild(element);
+                });
+                listeAmis.hidden = donneesAmis.amis.length === 0;
+                listeAmisVide.hidden = donneesAmis.amis.length !== 0;
+            })
+            .catch(() => {
+                if (identifiantSelectionne.dataset.identifiant !== identifiant) return;
+                identifiantSelectionne.textContent = "Échec du chargement des statistiques.";
+            });
+    });
+
+
     </script>
 </body>
 </html>
