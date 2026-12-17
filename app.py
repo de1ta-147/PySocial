@@ -1,10 +1,9 @@
 import datetime
-import json
 import os
 import sqlite3
 import graph
 from contextlib import closing
-from flask import Flask, redirect, render_template, request, session, url_for
+from flask import Flask, jsonify, redirect, render_template, request, session, url_for
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from module_sql import *
@@ -48,7 +47,18 @@ def accueil():
 def afficher_statistiques():
     graphe_amitie = graph.creer_graphe_amitie()
 
-    noeuds = [{"id": identifiant, "label": identifiant} for identifiant in graphe_amitie.nodes()]
+    with closing(obtenir_connexion_bdd()) as connexion_bdd:
+        noms_utilisateurs = dict(
+            connexion_bdd.execute("SELECT id, username FROM users").fetchall()
+        )
+
+    noeuds = [
+        {
+            "id": identifiant,
+            "label": noms_utilisateurs.get(identifiant, identifiant),
+        }
+        for identifiant in graphe_amitie.nodes()
+    ]
     liens = []
     paires_traitees = set()
 
@@ -82,9 +92,85 @@ def afficher_statistiques():
     
     return render_template(
         "stats.html",
-        noeuds_json=json.dumps(noeuds),
-        liens_json=json.dumps(liens),
+        noeuds=noeuds,
+        liens=liens,
+        amis=obtenir_amis(session["id"]) if session.get("id") else [],
     )
+
+@app.route("/api/stats/<identifiant>")
+def statistiques_utilisateur(identifiant):
+    with closing(obtenir_connexion_bdd()) as connexion_bdd:
+        utilisateur = connexion_bdd.execute(
+            "SELECT username FROM users WHERE id = ?", (identifiant,)
+        ).fetchone()
+        if utilisateur is None:
+            return jsonify({"erreur": "Utilisateur introuvable"}), 404
+
+        relations_sortantes = connexion_bdd.execute(
+            "SELECT COUNT(*) FROM friends WHERE user_id = ?", (identifiant,)
+        ).fetchone()[0]
+        relations_entrantes = connexion_bdd.execute(
+            "SELECT COUNT(*) FROM friends WHERE friend_id = ?", (identifiant,)
+        ).fetchone()[0]
+        relations_totales = connexion_bdd.execute(
+            """
+            SELECT COUNT(*) FROM (
+                SELECT friend_id AS id FROM friends WHERE user_id = ?
+                UNION
+                SELECT user_id AS id FROM friends WHERE friend_id = ?
+            )
+            """,
+            (identifiant, identifiant),
+        ).fetchone()[0]
+        amis_reciproques = connexion_bdd.execute(
+            """
+            SELECT COUNT(*)
+            FROM friends AS relation
+            WHERE relation.user_id = ?
+              AND EXISTS (
+                  SELECT 1
+                  FROM friends AS reciproque
+                  WHERE reciproque.user_id = relation.friend_id
+                    AND reciproque.friend_id = relation.user_id
+              )
+            """,
+            (identifiant,),
+        ).fetchone()[0]
+        nombre_publications = connexion_bdd.execute(
+            "SELECT COUNT(*) FROM publications WHERE user_id = ?", (identifiant,)
+        ).fetchone()[0]
+
+    return jsonify({
+        "identifiant": identifiant,
+        "nom": utilisateur[0],
+        "relations_totales": relations_totales,
+        "amis_reciproques": amis_reciproques,
+        "relations_non_reciproques": relations_totales - amis_reciproques,
+        "relations_sortantes": relations_sortantes,
+        "relations_entrantes": relations_entrantes,
+        "publications": nombre_publications,
+    })
+
+@app.route("/api/stats/amis/<identifiant>")
+def statistiques_amis_utilisateur(identifiant):
+    with closing(obtenir_connexion_bdd()) as connexion_bdd:
+        amis = connexion_bdd.execute(
+            """
+            SELECT users.id, users.username
+            FROM friends
+            JOIN users ON users.id = friends.friend_id
+            WHERE friends.user_id = ?
+            ORDER BY users.username
+            """,
+            (identifiant,),
+        ).fetchall()
+
+    amis_liste = [{"id": ami[0], "nom": ami[1]} for ami in amis]
+
+    return jsonify({
+        "identifiant": identifiant,
+        "amis": amis_liste
+    })
 
 # amis
 @app.route("/friends")
@@ -132,6 +218,43 @@ def ajouter_ami():
         amis=obtenir_amis(identifiant_utilisateur),
         erreur=erreur,
     )
+
+@app.route("/remove-friend", methods=["POST"])
+def retirer_ami():
+    identifiant_utilisateur = session.get("id")
+    if not identifiant_utilisateur:
+        return redirect(url_for("connexion"))
+
+    identifiant_ami = request.form.get("friend_id", "").strip()
+    erreur = None
+    if not identifiant_ami:
+        erreur = "Saisis l'identifiant de la personne à supprimer."
+    elif identifiant_ami == identifiant_utilisateur:
+        erreur = "Tu ne peux pas te supprimer toi-même."
+    else:
+        with closing(obtenir_connexion_bdd()) as connexion_bdd:
+            if not connexion_bdd.execute(
+                "SELECT 1 FROM users WHERE id = ?", (identifiant_ami,)
+            ).fetchone():
+                erreur = "Aucun compte ne correspond à cet identifiant."
+            elif not connexion_bdd.execute(
+                "SELECT 1 FROM friends WHERE user_id = ? AND friend_id = ?",
+                (identifiant_utilisateur, identifiant_ami),
+            ).fetchone():
+                erreur = "Cette personne n'est pas dans ta liste d'amis."
+            else:
+                connexion_bdd.execute(
+                    "DELETE FROM friends WHERE friend_id = ? AND user_id = ?",
+                    (identifiant_ami, identifiant_utilisateur),
+                )
+                connexion_bdd.commit()
+                return redirect(url_for("page_amis"))
+
+    return render_template(
+        "friends.html",
+        amis=obtenir_amis(identifiant_utilisateur),
+        erreur=erreur,
+    )   
 
 @app.route("/publier")
 def publier():
